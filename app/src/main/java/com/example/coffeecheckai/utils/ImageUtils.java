@@ -331,6 +331,14 @@ public class ImageUtils {
     /** enhance = true: tăng sáng/tương phản ảnh hiển thị (không ảnh hưởng kết quả phân loại). */
     public static Bitmap drawAllBeanBoxes(Bitmap input, List<Rect> rects, List<String> labels,
                                           boolean enhance) {
+        return drawAllBeanBoxes(input, rects, labels, null, enhance);
+    }
+
+    /** Độ tin cậy dưới mức này được coi là "nên kiểm tra lại" và vẽ khung vàng. */
+    public static final float LOW_CONFIDENCE = 0.7f;
+
+    public static Bitmap drawAllBeanBoxes(Bitmap input, List<Rect> rects, List<String> labels,
+                                          List<Float> confidences, boolean enhance) {
         Bitmap output = enhance ? enhance(input) : input.copy(Bitmap.Config.ARGB_8888, true);
         if (!output.isMutable()) {
             Bitmap m = output.copy(Bitmap.Config.ARGB_8888, true);
@@ -347,7 +355,10 @@ public class ImageUtils {
             Rect r = rects.get(i);
             String label = (i < labels.size()) ? labels.get(i) : "";
 
-            paint.setColor("Fine".equalsIgnoreCase(label) ? Color.GREEN : Color.RED);
+            boolean low = confidences != null && i < confidences.size()
+                    && confidences.get(i) < LOW_CONFIDENCE;
+            paint.setColor(low ? Color.YELLOW
+                    : "Fine".equalsIgnoreCase(label) ? Color.GREEN : Color.RED);
             canvas.drawRect(r.x, r.y, r.x + r.width, r.y + r.height, paint);
         }
 

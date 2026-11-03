@@ -135,6 +135,7 @@ public class ScanFragment extends Fragment {
 
         initDetector();
 
+        setupCameraGestures();
         startCamera();
 
         setupListeners();
@@ -290,6 +291,42 @@ public class ScanFragment extends Fragment {
     // CAMERA
     // =========================================================
 
+    private androidx.camera.core.Camera camera;
+
+    /** Chạm để lấy nét, hai ngón để zoom. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void setupCameraGestures() {
+        final android.view.ScaleGestureDetector scale = new android.view.ScaleGestureDetector(
+                requireContext(),
+                new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override
+                    public boolean onScale(android.view.ScaleGestureDetector d) {
+                        if (camera == null) return true;
+                        androidx.camera.core.ZoomState z =
+                                camera.getCameraInfo().getZoomState().getValue();
+                        if (z != null) {
+                            camera.getCameraControl().setZoomRatio(
+                                    z.getZoomRatio() * d.getScaleFactor());
+                        }
+                        return true;
+                    }
+                });
+
+        previewView.setOnTouchListener((v, e) -> {
+            scale.onTouchEvent(e);
+            if (e.getAction() == android.view.MotionEvent.ACTION_UP
+                    && !scale.isInProgress() && e.getPointerCount() == 1
+                    && camera != null && e.getEventTime() - e.getDownTime() < 300) {
+                androidx.camera.core.MeteringPoint p = previewView.getMeteringPointFactory()
+                        .createPoint(e.getX(), e.getY());
+                camera.getCameraControl().startFocusAndMetering(
+                        new androidx.camera.core.FocusMeteringAction.Builder(p).build());
+                v.performClick();
+            }
+            return true;
+        });
+    }
+
     private void startCamera() {
 
         ListenableFuture<ProcessCameraProvider> future =
@@ -323,7 +360,7 @@ public class ScanFragment extends Fragment {
 
                         cameraProvider.unbindAll();
 
-                        cameraProvider.bindToLifecycle(
+                        camera = cameraProvider.bindToLifecycle(
                                 this,
                                 CameraSelector.DEFAULT_BACK_CAMERA,
                                 preview,
@@ -683,6 +720,8 @@ public class ScanFragment extends Fragment {
                          */
                         List<String> labels =
                                 new ArrayList<>();
+                        List<Float> confs = new ArrayList<>();
+                        int lowCount = 0;
 
                         int fineCount = 0;
                         int defectCount = 0;
@@ -707,6 +746,8 @@ public class ScanFragment extends Fragment {
                             labels.add(label);
 
                             confidenceSum += result.confidence;
+                            confs.add(result.confidence);
+                            if (result.confidence < ImageUtils.LOW_CONFIDENCE) lowCount++;
 
                             Log.d(
                                     "ScanFragment",
@@ -774,6 +815,10 @@ public class ScanFragment extends Fragment {
                                         fineCount,
                                         defectCount
                                 );
+                        if (lowCount > 0) {
+                            suggestion += "\n⚠ " + lowCount
+                                    + " hạt (khung vàng) có độ tin cậy thấp, nên kiểm tra lại bằng mắt.";
+                        }
 
                         /*
                          * 7. Vẽ bounding box
@@ -783,6 +828,7 @@ public class ScanFragment extends Fragment {
                                         enhanced,
                                         rects,
                                         labels,
+                                        confs,
                                         settings.isEnhanceDisplay()
                                 );
 

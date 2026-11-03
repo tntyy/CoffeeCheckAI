@@ -248,7 +248,25 @@ public class HistoryFragment extends Fragment {
                 .setTitle("Chi tiết lần kiểm tra")
                 .setView(scroll)
                 .setPositiveButton("Đóng", null)
+                .setNeutralButton("Chia sẻ ảnh", (d, w) -> shareImage(item))
+                .setNegativeButton("Xóa", (d, w) -> new AlertDialog.Builder(context)
+                        .setTitle("Xóa lần kiểm tra này?")
+                        .setPositiveButton("Xóa", (d2, w2) -> deleteItem(item))
+                        .setNegativeButton("Hủy", null)
+                        .show())
                 .show();
+    }
+
+    private void shareImage(KetQuaKiemTra item) {
+        if (item.duongDanAnh == null || !new File(item.duongDanAnh).exists()) return;
+        android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                requireContext(), requireContext().getPackageName() + ".fileprovider",
+                new File(item.duongDanAnh));
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
+        i.setType("image/jpeg");
+        i.putExtra(android.content.Intent.EXTRA_STREAM, uri);
+        i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(android.content.Intent.createChooser(i, "Chia sẻ ảnh kết quả"));
     }
 
     static Bitmap decodeSampled(String path, int maxSide) {

@@ -85,3 +85,4 @@ Chú ý:
 - 2026-10-22: bỏ `enhance()` khi dùng YOLO, padding crop 0.15. Phát hiện lỗi cắt polygon, viết lại script train classifier.
 - 2026-10-22: giữ OpenCV cùng YOLO: thêm lựa chọn phương pháp tìm hạt trong Cài đặt và bước kiểm tra chất lượng ảnh (`ImageUtils.checkQuality`).
 - 2026-10-28: Thống kê có xuất PDF (`report/PdfReportGenerator`, `FileExporter`, FileProvider) và phân bố xếp loại; Cài đặt chia nhóm (ngưỡng YOLO, kiểm tra chất lượng ảnh, quy tắc xếp loại chỉnh được thay cho luật tạm, flash/lưới/rung, tự lưu, tự xóa lịch sử cũ, xuất CSV, xóa lịch sử); thêm mục Chat trên menu (màn chờ, chưa có chức năng). Xếp loại giờ dùng `AppSettings.gradeFor()`.
+- 2026-11-03: xoay ảnh theo EXIF; hạt có độ tin cậy < 0.7 vẽ khung vàng và có cảnh báo; chạm lấy nét + zoom hai ngón trên camera; Lịch sử có chia sẻ/xóa ảnh trong hộp chi tiết; icon app dùng robot.
