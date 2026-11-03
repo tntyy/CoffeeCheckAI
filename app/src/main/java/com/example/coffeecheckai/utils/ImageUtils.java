@@ -10,6 +10,7 @@ import org.opencv.android.Utils;
 import org.opencv.core.Core;
 import org.opencv.core.CvType;
 import org.opencv.core.Mat;
+import org.opencv.core.MatOfDouble;
 import org.opencv.core.MatOfPoint;
 import org.opencv.core.MatOfPoint2f;
 import org.opencv.core.Point;
@@ -62,10 +63,88 @@ public class ImageUtils {
     // tính là 1 tâm riêng, dùng để tách các hạt đang dính sát nhau.
     private static final double DIST_THRESH = 0.45;
 
+    // ==== Kiểm tra chất lượng ảnh ====
+    private static final double MIN_BRIGHTNESS = 60;     // trung bình độ sáng (0-255)
+    private static final double MAX_BRIGHTNESS = 220;
+    private static final double MIN_SHARPNESS = 60;      // phương sai Laplacian
+
+    /**
+     * Kiểm tra ảnh quá tối / quá sáng / quá mờ bằng OpenCV
+     * (độ sáng trung bình + phương sai Laplacian trên ảnh thu nhỏ).
+     *
+     * @return câu cảnh báo cho người dùng, hoặc null nếu ảnh đạt yêu cầu
+     */
+    public static String checkQuality(Bitmap input) {
+        Mat src = new Mat();
+        Mat gray = new Mat();
+        Mat lap = new Mat();
+        MatOfDouble mean = new MatOfDouble();
+        MatOfDouble std = new MatOfDouble();
+        try {
+            Utils.bitmapToMat(input, src);
+            Imgproc.cvtColor(src, gray, Imgproc.COLOR_RGBA2GRAY);
+
+            // Thu nhỏ để độ mờ không phụ thuộc độ phân giải máy ảnh
+            double scale = 640.0 / Math.max(gray.cols(), gray.rows());
+            if (scale < 1.0) {
+                Imgproc.resize(gray, gray, new Size(), scale, scale, Imgproc.INTER_AREA);
+            }
+
+            double brightness = Core.mean(gray).val[0];
+
+            Imgproc.Laplacian(gray, lap, CvType.CV_64F);
+            Core.meanStdDev(lap, mean, std);
+            double sharpness = Math.pow(std.get(0, 0)[0], 2);
+
+            android.util.Log.d("ImageUtils", "quality brightness=" + brightness
+                    + " sharpness=" + sharpness);
+
+            if (brightness < MIN_BRIGHTNESS) {
+                return "Ảnh hơi tối, nên chụp ở nơi đủ sáng để kết quả chính xác hơn";
+            }
+            if (brightness > MAX_BRIGHTNESS) {
+                return "Ảnh quá sáng/chói, nên tránh ánh sáng gắt";
+            }
+            if (sharpness < MIN_SHARPNESS) {
+                return "Ảnh bị mờ, nên giữ máy ổn định và chụp lại cho rõ";
+            }
+            return null;
+        } finally {
+            src.release();
+            gray.release();
+            lap.release();
+            mean.release();
+            std.release();
+        }
+    }
+
     /**
      * Tăng nhẹ tương phản và độ sáng của ảnh, giúp làm nổi bật các hạt cà phê
      * trước khi đưa vào bước phát hiện contour và phân loại AI.
      */
+    /** Đọc ảnh từ file và xoay đúng chiều theo EXIF (ảnh chụp dọc thường bị nằm ngang). */
+    public static Bitmap loadUpright(String path) {
+        Bitmap bmp = android.graphics.BitmapFactory.decodeFile(path);
+        if (bmp == null) return null;
+        int degrees = 0;
+        try {
+            int o = new android.media.ExifInterface(path).getAttributeInt(
+                    android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL);
+            if (o == android.media.ExifInterface.ORIENTATION_ROTATE_90) degrees = 90;
+            else if (o == android.media.ExifInterface.ORIENTATION_ROTATE_180) degrees = 180;
+            else if (o == android.media.ExifInterface.ORIENTATION_ROTATE_270) degrees = 270;
+        } catch (java.io.IOException ignored) {
+            // không đọc được EXIF -> giữ nguyên
+        }
+        if (degrees == 0) return bmp;
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.postRotate(degrees);
+        Bitmap rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+        if (rotated != bmp) bmp.recycle();
+        return rotated;
+    }
+
     public static Bitmap enhance(Bitmap input) {
         Mat src = new Mat();
         Utils.bitmapToMat(input, src);
@@ -221,8 +300,9 @@ public class ImageUtils {
         Mat src = new Mat();
         Utils.bitmapToMat(input, src);
 
-        int padX = (int) (rect.width * 0.1);
-        int padY = (int) (rect.height * 0.1);
+        // 0.15 khớp padding_ratio của crop_beans.py lúc tạo dữ liệu train classifier.
+        int padX = (int) (rect.width * 0.15);
+        int padY = (int) (rect.height * 0.15);
 
         int x = Math.max(0, rect.x - padX);
         int y = Math.max(0, rect.y - padY);
@@ -245,7 +325,26 @@ public class ImageUtils {
      * trực quan: xanh lá = Fine (đạt), đỏ = Defect (lỗi).
      */
     public static Bitmap drawAllBeanBoxes(Bitmap input, List<Rect> rects, List<String> labels) {
-        Bitmap output = input.copy(Bitmap.Config.ARGB_8888, true);
+        return drawAllBeanBoxes(input, rects, labels, false);
+    }
+
+    /** enhance = true: tăng sáng/tương phản ảnh hiển thị (không ảnh hưởng kết quả phân loại). */
+    public static Bitmap drawAllBeanBoxes(Bitmap input, List<Rect> rects, List<String> labels,
+                                          boolean enhance) {
+        return drawAllBeanBoxes(input, rects, labels, null, enhance);
+    }
+
+    /** Độ tin cậy dưới mức này được coi là "nên kiểm tra lại" và vẽ khung vàng. */
+    public static final float LOW_CONFIDENCE = 0.7f;
+
+    public static Bitmap drawAllBeanBoxes(Bitmap input, List<Rect> rects, List<String> labels,
+                                          List<Float> confidences, boolean enhance) {
+        Bitmap output = enhance ? enhance(input) : input.copy(Bitmap.Config.ARGB_8888, true);
+        if (!output.isMutable()) {
+            Bitmap m = output.copy(Bitmap.Config.ARGB_8888, true);
+            output.recycle();
+            output = m;
+        }
         Canvas canvas = new Canvas(output);
 
         Paint paint = new Paint();
@@ -256,7 +355,10 @@ public class ImageUtils {
             Rect r = rects.get(i);
             String label = (i < labels.size()) ? labels.get(i) : "";
 
-            paint.setColor("Fine".equalsIgnoreCase(label) ? Color.GREEN : Color.RED);
+            boolean low = confidences != null && i < confidences.size()
+                    && confidences.get(i) < LOW_CONFIDENCE;
+            paint.setColor(low ? Color.YELLOW
+                    : "Fine".equalsIgnoreCase(label) ? Color.GREEN : Color.RED);
             canvas.drawRect(r.x, r.y, r.x + r.width, r.y + r.height, paint);
         }
 
