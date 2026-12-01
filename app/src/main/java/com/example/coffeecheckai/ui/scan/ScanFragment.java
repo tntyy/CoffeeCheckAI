@@ -747,28 +747,21 @@ public class ScanFragment extends Fragment {
 
                             confidenceSum += result.confidence;
                             confs.add(result.confidence);
-                            if (result.confidence < ImageUtils.LOW_CONFIDENCE) lowCount++;
-
                             Log.d(
                                     "ScanFragment",
                                     "bean " + label +
                                             " conf=" + result.confidence +
                                             " rect=" + rect.x + "," + rect.y +
-                                            " " + rect.width + "x" + rect.height
-                            );
-
+                                            " " + rect.width + "x" + rect.height);
                             if (
                                     "Fine".equalsIgnoreCase(
                                             label
                                     )) {
-
                                 fineCount++;
-
                             } else if (
                                     "Defect".equalsIgnoreCase(
                                             label
                                     )) {
-
                                 defectCount++;
                             }
 
@@ -813,12 +806,8 @@ public class ScanFragment extends Fragment {
                                 GoiYHelper.getSuggestion(
                                         defectRate,
                                         fineCount,
-                                        defectCount
-                                );
-                        if (lowCount > 0) {
-                            suggestion += "\n⚠ " + lowCount
-                                    + " hạt (khung vàng) có độ tin cậy thấp, nên kiểm tra lại bằng mắt.";
-                        }
+                                        defectCount);
+
 
                         /*
                          * 7. Vẽ bounding box
@@ -1173,24 +1162,18 @@ public class ScanFragment extends Fragment {
         try {
 
             File dir = new File(context.getFilesDir(), "history");
-
             if (!dir.exists() && !dir.mkdirs()) {
                 return false;
             }
-
             long now = System.currentTimeMillis();
-
             File imageFile = new File(dir, "scan_" + now + ".jpg");
-
             try (FileOutputStream out = new FileOutputStream(imageFile)) {
-
                 resultBitmap.compress(
                         Bitmap.CompressFormat.JPEG,
                         85,
                         out
                 );
             }
-
             KetQuaKiemTra item = new KetQuaKiemTra();
             item.duongDanAnh = imageFile.getAbsolutePath();
             item.tongHat = total;
@@ -1201,7 +1184,6 @@ public class ScanFragment extends Fragment {
             item.doTinCayTB = avgConfidence;
             item.thoiGian = now;
             item.ghiChu = suggestion;
-
             AppDatabase.getInstance(context)
                     .ketQuaDao()
                     .insert(item);

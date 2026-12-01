@@ -98,7 +98,6 @@ public class BeanDetector {
         int scaledH = Math.round(origH * scale);
         float padX = (inputSize - scaledW) / 2f;
         float padY = (inputSize - scaledH) / 2f;
-
         Bitmap letterboxed = Bitmap.createBitmap(inputSize, inputSize, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(letterboxed);
         canvas.drawColor(Color.rgb(114, 114, 114));
@@ -106,15 +105,12 @@ public class BeanDetector {
         matrix.setScale(scale, scale);
         matrix.postTranslate(padX, padY);
         canvas.drawBitmap(input, matrix, null);
-
         ByteBuffer inputBuffer = preprocess(letterboxed);
         letterboxed.recycle();
-
         float[][][] output = channelsFirst
                 ? new float[1][numChannels][numAnchors]
                 : new float[1][numAnchors][numChannels];
         interpreter.run(inputBuffer, output);
-
         // Gom ứng viên vượt ngưỡng (chưa quy đổi toạ độ).
         List<float[]> raw = new ArrayList<>();
         float maxCoord = 0f;
@@ -124,7 +120,6 @@ public class BeanDetector {
                 conf = Math.max(conf, value(output, c, i));
             }
             if (conf < confidenceThreshold) continue;
-
             float cx = value(output, 0, i);
             float cy = value(output, 1, i);
             float w = value(output, 2, i);

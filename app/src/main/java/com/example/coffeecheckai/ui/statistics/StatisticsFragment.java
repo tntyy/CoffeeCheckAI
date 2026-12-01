@@ -128,56 +128,34 @@ public class StatisticsFragment extends Fragment {
         rangeFrom = startOfDay(rangeTo) - (days - 1L) * DAY_MS;
     }
 
-    private static long startOfDay(long timeMillis) {
-        Calendar c = Calendar.getInstance();
+    private static long startOfDay(long timeMillis) { Calendar c = Calendar.getInstance();
         c.setTimeInMillis(timeMillis);
         c.set(Calendar.HOUR_OF_DAY, 0);
         c.set(Calendar.MINUTE, 0);
         c.set(Calendar.SECOND, 0);
         c.set(Calendar.MILLISECOND, 0);
-        return c.getTimeInMillis();
-    }
-
-    private void showCustomRangePicker() {
-        MaterialDatePicker<Pair<Long, Long>> picker = MaterialDatePicker.Builder
+        return c.getTimeInMillis();}
+    private void showCustomRangePicker() { MaterialDatePicker<Pair<Long, Long>> picker = MaterialDatePicker.Builder
                 .dateRangePicker()
                 .setTitleText("Chọn khoảng thời gian")
                 .build();
-
         picker.addOnPositiveButtonClickListener(selection -> {
             if (selection == null || selection.first == null || selection.second == null) return;
             // Date picker trả về UTC 00:00; đổi sang đầu ngày / cuối ngày theo giờ máy.
-            rangeFrom = startOfDay(selection.first + java.util.TimeZone.getDefault()
-                    .getOffset(selection.first));
-            rangeTo = startOfDay(selection.second + java.util.TimeZone.getDefault()
-                    .getOffset(selection.second)) + DAY_MS - 1;
+            rangeFrom = startOfDay(selection.first + java.util.TimeZone.getDefault().getOffset(selection.first));
+            rangeTo = startOfDay(selection.second + java.util.TimeZone.getDefault().getOffset(selection.second)) + DAY_MS - 1;
             load();
-        });
-
-        picker.show(getParentFragmentManager(), "range_picker");
-    }
-
-    // =========================================================
-    // DỮ LIỆU
-    // =========================================================
-
+        }); picker.show(getParentFragmentManager(), "range_picker");}
     private void load() {
         if (executor == null) return;
-
         final Context appContext = requireContext().getApplicationContext();
         final long from = rangeFrom;
         final long to = rangeTo;
-
         executor.execute(() -> {
-            List<KetQuaKiemTra> items = AppDatabase.getInstance(appContext)
-                    .ketQuaDao().getBetween(from, to);
-
-            mainHandler.post(() -> {
-                if (isAdded()) render(items);
-            });
+            List<KetQuaKiemTra> items = AppDatabase.getInstance(appContext).ketQuaDao().getBetween(from, to);
+            mainHandler.post(() -> { if (isAdded()) render(items);});
         });
     }
-
     private void render(List<KetQuaKiemTra> items) {
         int totalBeans = 0;
         int fine = 0;
@@ -185,9 +163,7 @@ public class StatisticsFragment extends Fragment {
         for (KetQuaKiemTra item : items) {
             totalBeans += item.tongHat;
             fine += item.soFine;
-            defect += item.soDefect;
-        }
-
+            defect += item.soDefect;}
         int goodPercent = totalBeans > 0 ? Math.round(fine * 100f / totalBeans) : 0;
         int badPercent = totalBeans > 0 ? 100 - goodPercent : 0;
 

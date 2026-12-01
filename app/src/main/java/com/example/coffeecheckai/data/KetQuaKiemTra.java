@@ -12,7 +12,6 @@ public class KetQuaKiemTra {
 
     @PrimaryKey(autoGenerate = true)
     public int id;
-
     public String duongDanAnh;   // ảnh kết quả (đã vẽ khung) lưu trong bộ nhớ app
     public int tongHat;
     public int soFine;

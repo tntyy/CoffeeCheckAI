@@ -33,53 +33,37 @@ public class CoffeeClassifier {
 
     public CoffeeClassifier(Context context) throws IOException {
         interpreter = new Interpreter(loadModelFile(context, "trash_classifier.tflite"));
-        labels = loadLabels(context, "trash_labels.txt");
-    }
-
+        labels = loadLabels(context, "trash_labels.txt");}
     public static class ClassificationResult {
         public String label;      // "Fine" hoặc "Defect"
         public float confidence;  // 0.0 - 1.0
     }
 
-    /**
-     * Phân loại 1 ảnh hạt cà phê đã cắt riêng.
-     */
     public ClassificationResult classify(Bitmap bitmap) {
         ByteBuffer input = preprocess(bitmap);
         float[][] output = new float[1][labels.size()];
         interpreter.run(input, output);
-
         int bestIdx = 0;
         for (int i = 1; i < output[0].length; i++) {
-            if (output[0][i] > output[0][bestIdx]) bestIdx = i;
-        }
-
+            if (output[0][i] > output[0][bestIdx]) bestIdx = i;}
         ClassificationResult result = new ClassificationResult();
         result.label = labels.get(bestIdx);
         result.confidence = output[0][bestIdx];
         return result;
     }
-
-    /**
-     * QUAN TRỌNG: công thức tiền xử lý này phải khớp CHÍNH XÁC với
-     * preprocess_input của MobileNetV2 dùng lúc train trên Colab
-     * (đưa giá trị pixel về khoảng -1..1). Không được đổi công thức này.
-     */
     private ByteBuffer preprocess(Bitmap bitmap) {
         Bitmap resized = Bitmap.createScaledBitmap(bitmap, INPUT_SIZE, INPUT_SIZE, true);
         ByteBuffer buffer = ByteBuffer.allocateDirect(4 * INPUT_SIZE * INPUT_SIZE * 3);
         buffer.order(ByteOrder.nativeOrder());
-
         int[] pixels = new int[INPUT_SIZE * INPUT_SIZE];
         resized.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE);
-
         for (int pixel : pixels) {
             buffer.putFloat(((pixel >> 16) & 0xFF) / 127.5f - 1f); // R
             buffer.putFloat(((pixel >> 8) & 0xFF) / 127.5f - 1f);  // G
             buffer.putFloat((pixel & 0xFF) / 127.5f - 1f);         // B
         }
-        return buffer;
-    }
+        buffer.rewind();
+        return buffer;}
 
     private MappedByteBuffer loadModelFile(Context context, String modelName) throws IOException {
         AssetFileDescriptor fd = context.getAssets().openFd(modelName);

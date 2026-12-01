@@ -173,107 +173,74 @@ public class ImageUtils {
     public static List<Rect> findAllBeanRects(Bitmap input) {
         Mat src = new Mat();
         Utils.bitmapToMat(input, src); // RGBA
-
         Mat bgr = new Mat();
         Imgproc.cvtColor(src, bgr, Imgproc.COLOR_RGBA2BGR); // dùng cho watershed (cần ảnh 3 kênh)
-
         Mat gray = new Mat();
         Imgproc.cvtColor(src, gray, Imgproc.COLOR_RGBA2GRAY);
-
         CLAHE clahe = Imgproc.createCLAHE(CLAHE_CLIP, new Size(8, 8));
         Mat grayEq = new Mat();
         clahe.apply(gray, grayEq);
-
         Mat blurred = new Mat();
         Imgproc.GaussianBlur(grayEq, blurred, new Size(BLUR_KSIZE, BLUR_KSIZE), 0);
-
         Mat edges = new Mat();
         Imgproc.Canny(blurred, edges, CANNY_LOW, CANNY_HIGH);
-
         Mat kernel = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, new Size(5, 5));
         Mat closed = new Mat();
         Imgproc.morphologyEx(edges, closed, Imgproc.MORPH_CLOSE, kernel, new Point(-1, -1), CLOSE_ITER);
         Imgproc.dilate(closed, closed, kernel);
-
         double imageArea = (double) src.rows() * src.cols();
         double minArea = imageArea * MIN_AREA_RATIO;
         double clusterMaxArea = imageArea * CLUSTER_MAX_AREA_RATIO;
-
-        // Lấp đầy các contour khép kín thành khối đặc (binary mask).
         List<MatOfPoint> rawContours = new ArrayList<>();
-        Imgproc.findContours(closed, rawContours, new Mat(), Imgproc.RETR_EXTERNAL,
-                Imgproc.CHAIN_APPROX_SIMPLE);
-
+        Imgproc.findContours(closed, rawContours, new Mat(), Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE);
         Mat binary = Mat.zeros(gray.size(), CvType.CV_8UC1);
         for (MatOfPoint c : rawContours) {
             double area = Imgproc.contourArea(c);
             if (area < minArea || area > clusterMaxArea) continue;
-            Imgproc.drawContours(binary, Collections.singletonList(c), -1, new Scalar(255), -1);
-        }
+            Imgproc.drawContours(binary, Collections.singletonList(c), -1, new Scalar(255), -1);}
         Imgproc.morphologyEx(binary, binary, Imgproc.MORPH_OPEN, kernel);
-
-        // Watershed để tách các hạt dính nhau trong cùng 1 khối.
         Mat sureBg = new Mat();
         Imgproc.dilate(binary, sureBg, kernel, new Point(-1, -1), 3);
-
         Mat dist = new Mat();
         Imgproc.distanceTransform(binary, dist, Imgproc.DIST_L2, 5);
         Core.normalize(dist, dist, 0, 1.0, Core.NORM_MINMAX);
-
         Mat sureFg = new Mat();
         Imgproc.threshold(dist, sureFg, DIST_THRESH, 1.0, Imgproc.THRESH_BINARY);
         sureFg.convertTo(sureFg, CvType.CV_8U, 255);
-
         Mat unknown = new Mat();
         Core.subtract(sureBg, sureFg, unknown);
-
         Mat markers = new Mat();
         int numMarkers = Imgproc.connectedComponents(sureFg, markers);
         Core.add(markers, new Scalar(1), markers);
         markers.setTo(new Scalar(0), unknown);
-
         Imgproc.watershed(bgr, markers);
 
         List<Rect> results = new ArrayList<>();
-
-        // label 1 = nền, label -1 = đường biên watershed vẽ ra -> bỏ qua.
-        // Mỗi label từ 2 trở lên là 1 hạt riêng biệt.
         for (int label = 2; label <= numMarkers; label++) {
             Mat mask = new Mat();
             Core.compare(markers, new Scalar(label), mask, Core.CMP_EQ);
-
             int area = Core.countNonZero(mask);
             double areaRatio = area / imageArea;
             if (areaRatio < MIN_AREA_RATIO || areaRatio > MAX_AREA_RATIO) {
                 mask.release();
-                continue;
-            }
-
+                continue;}
             List<MatOfPoint> contours = new ArrayList<>();
             Imgproc.findContours(mask, contours, new Mat(), Imgproc.RETR_EXTERNAL,
                     Imgproc.CHAIN_APPROX_SIMPLE);
             if (contours.isEmpty()) {
                 mask.release();
-                continue;
-            }
-
+                continue;}
             MatOfPoint c = Collections.max(contours, Comparator.comparingDouble(Imgproc::contourArea));
             double perimeter = Imgproc.arcLength(new MatOfPoint2f(c.toArray()), true);
             if (perimeter <= 0) {
                 mask.release();
-                continue;
-            }
-
+                continue;}
             double circularity = 4 * Math.PI * area / (perimeter * perimeter);
             if (circularity < MIN_CIRCULARITY) {
                 mask.release();
-                continue;
-            }
-
+                continue;}
             results.add(Imgproc.boundingRect(c));
-            mask.release();
-        }
-
+            mask.release();}
         src.release();
         bgr.release();
         gray.release();
@@ -335,8 +302,6 @@ public class ImageUtils {
     }
 
     /** Độ tin cậy dưới mức này được coi là "nên kiểm tra lại" và vẽ khung vàng. */
-    public static final float LOW_CONFIDENCE = 0.7f;
-
     public static Bitmap drawAllBeanBoxes(Bitmap input, List<Rect> rects, List<String> labels,
                                           List<Float> confidences, boolean enhance) {
         Bitmap output = enhance ? enhance(input) : input.copy(Bitmap.Config.ARGB_8888, true);
@@ -346,19 +311,13 @@ public class ImageUtils {
             output = m;
         }
         Canvas canvas = new Canvas(output);
-
         Paint paint = new Paint();
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(6f);
-
         for (int i = 0; i < rects.size(); i++) {
             Rect r = rects.get(i);
             String label = (i < labels.size()) ? labels.get(i) : "";
-
-            boolean low = confidences != null && i < confidences.size()
-                    && confidences.get(i) < LOW_CONFIDENCE;
-            paint.setColor(low ? Color.YELLOW
-                    : "Fine".equalsIgnoreCase(label) ? Color.GREEN : Color.RED);
+            paint.setColor("Fine".equalsIgnoreCase(label) ? Color.GREEN : Color.RED);
             canvas.drawRect(r.x, r.y, r.x + r.width, r.y + r.height, paint);
         }
 
